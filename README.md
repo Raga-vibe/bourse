@@ -1,10 +1,12 @@
 # Bourse
 
+[![ci](https://github.com/Raga-vibe/bourse/actions/workflows/ci.yml/badge.svg)](https://github.com/Raga-vibe/bourse/actions/workflows/ci.yml)
+
 **A tiny stock exchange you can trade on.** A C++ matching engine does the matching, a Java server does risk and the API, a SQL ledger records every order and trade and computes the analytics, and a small Python simulator floods it with traders.
 
 Not a chart of fake numbers. Every price on the screen came from two orders meeting inside the engine.
 
-**Live:** LIVE_URL_PLACEHOLDER (free tier: the first load after idle takes about a minute to wake)
+**Live:** https://bourse-pi-cyan.vercel.app (dashboard on Vercel, `/api` proxied to the Java + C++ backend on Render at https://bourse-zimr.onrender.com). Free tier: the first load after idle can take about a minute while the backend wakes.
 
 | Language | Job | Where |
 |---|---|---|
@@ -100,6 +102,8 @@ python3 sim/flood.py --url http://localhost:8080
 ```
 
 Or with Docker: `docker build -t bourse . && docker run -p 8080:8080 bourse`.
+
+**Deploy layout:** Vercel serves `server/web` as static files and rewrites `/api/*` to Render (`vercel.json`). Render runs the Docker image: the Java server plus the C++ engine as a child process. Vercel has no Java runtime and cannot keep a native process alive between requests, so the engine lives on Render.
 
 | Env var | Default | Meaning |
 |---|---|---|
