@@ -16,3 +16,7 @@ SELECT t.symbol,
   FROM trades t
  WHERE NOT EXISTS (SELECT 1 FROM market_stats)
  GROUP BY t.symbol;
+
+-- Orders the engine finished without resting (IOC/market/STP remainder) were once stored as
+-- "partial" with nothing left; they are done, not open.
+UPDATE orders SET status = 'cancelled' WHERE status = 'partial' AND remaining = 0;

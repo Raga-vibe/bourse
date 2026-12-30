@@ -75,13 +75,15 @@
       chg.textContent = `${signed(cur.change)} (${cur.change_pct > 0 ? "+" : ""}${Number(cur.change_pct).toFixed(2)}%) vs ref ${money(cur.ref_price)}`;
       chg.className = "chg " + (cur.change >= 0 ? "up" : "down");
       $("symStats").textContent = cur.vwap ? `VWAP ${money(cur.vwap)} · vol ${cur.volume.toLocaleString()} · ${cur.trades} trades` : "no trades yet";
-      if (!$("price").value) $("price").value = (cur.last / 100).toFixed(2);
+      // Follow the market until the trader types a price of their own.
+      if (!state.priceTouched || !$("price").value) $("price").value = (cur.last / 100).toFixed(2);
     }
   }
 
   function selectSymbol(sym) {
     state.sym = sym;
     state.lastTradeId = 0;
+    state.priceTouched = false;
     $("price").value = "";
     $("tape").innerHTML = "";
     updateSubmitLabel();
@@ -105,7 +107,7 @@
       $("spread").textContent = "";
     }
     document.querySelectorAll(".lvl").forEach((el) => {
-      const use = () => { $("price").value = (Number(el.dataset.px) / 100).toFixed(2); };
+      const use = () => { $("price").value = (Number(el.dataset.px) / 100).toFixed(2); state.priceTouched = true; };
       el.addEventListener("click", use);
       el.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); use(); } });
     });
@@ -236,6 +238,7 @@
   }));
   $("otype").addEventListener("change", updateSubmitLabel);
   $("signOut").addEventListener("click", signOut);
+  $("price").addEventListener("input", () => { state.priceTouched = true; });
 
   $("orderForm").addEventListener("submit", async (e) => {
     e.preventDefault();

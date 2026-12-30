@@ -195,6 +195,28 @@ public final class ServerTests {
         }
     }
 
+    public static void testFinishedPartialsNeverCountAsOpen() throws Exception {
+        Path db = tempDb();
+        try (Exchange ex = open(db)) {
+            ex.register("ada");
+            ex.register("bayo");
+            ex.place("ada", "ZEPH", "S", "L", 2500, 10, false);
+            Map<String, Object> ioc = ex.place("bayo", "ZEPH", "B", "I", 2500, 30, false);
+            check("partial".equals(ioc.get("status")), "engine reports a partial IOC fill");
+            check(ex.ledger().query("SELECT status FROM orders WHERE id = ?", ioc.get("id")).get(0).get("status")
+                    .equals("cancelled"), "stored as done, with its fill kept");
+            check(ex.ledger().scalar("SELECT filled FROM orders WHERE id = ?", ioc.get("id")) == 10, "fill kept");
+            check(ex.ledger().openOrderCount("bayo") == 0, "does not eat into the open-order cap");
+            for (int i = 0; i < 60; i++) {
+                ex.place("ada", "ZEPH", "S", "L", 2600, 1, true);
+                ex.place("bayo", "ZEPH", "B", "I", 2600, 2, true);   // partial every time
+            }
+            check(ex.ledger().openOrderCount("bayo") == 0, "60 partial IOCs later, still nothing open");
+        } finally {
+            Files.deleteIfExists(db);
+        }
+    }
+
     public static void testTokensAreHashedAndChecked() throws Exception {
         Path db = tempDb();
         try (Exchange ex = open(db)) {

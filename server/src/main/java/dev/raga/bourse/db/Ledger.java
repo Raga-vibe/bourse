@@ -177,7 +177,8 @@ public final class Ledger implements AutoCloseable {
     }
 
     public long openOrderCount(String trader) throws SQLException {
-        return scalar("SELECT COUNT(*) FROM orders WHERE trader = ? AND status IN ('resting','partial')", trader);
+        return scalar("SELECT COUNT(*) FROM orders WHERE trader = ? AND status IN ('resting','partial') AND remaining > 0",
+                trader);
     }
 
     public String orderOwner(long id) throws SQLException {

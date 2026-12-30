@@ -186,8 +186,12 @@ public final class Exchange implements AutoCloseable {
                     trades.add(t);
                 }
                 if (ack != null) {
-                    ledger.applyAck(id, Json.str(ack, "status"), Json.num(ack, "remaining"),
-                            Json.str(ack, "reason"), reply.engineNs());
+                    // "partial" with nothing resting (IOC remainder, market sweep, STP stop) is a
+                    // finished order: store it as cancelled so it never counts as open.
+                    String st = Json.str(ack, "status");
+                    long rem = Json.num(ack, "remaining");
+                    if ("partial".equals(st) && rem == 0) st = "cancelled";
+                    ledger.applyAck(id, st, rem, Json.str(ack, "reason"), reply.engineNs());
                 } else {
                     ledger.applyAck(id, "rejected", 0, "engine returned no ack", reply.engineNs());
                 }
@@ -242,6 +246,10 @@ public final class Exchange implements AutoCloseable {
             boolean ok = c != null && Boolean.TRUE.equals(c.get("ok"));
             ledger.tx(() -> {
                 if (ok) ledger.markCancelled(id, "cancelled by trader");
+                // The engine is the truth for what rests on the book. If SQL still shows the
+                // order open but the engine has no record of it, close it in SQL.
+                else ledger.update("UPDATE orders SET status = 'cancelled', reason = 'reconciled with engine' "
+                        + "WHERE id = ? AND status IN ('resting','partial') AND remaining > 0", id);
                 ledger.logEngine(cmd, reply.raw(), reply.engineNs());
                 return null;
             });

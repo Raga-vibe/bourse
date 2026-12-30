@@ -1,0 +1,3 @@
+Soak test (local, 2026-12-30): bots at 60 ms ticks for 95 s (about 8x the live rate).
+Result: 17,159 orders, 4,187 trades, 11,057 cancels, 0 risk rejections, 0 exceptions, both sides of every book populated, 0 finished orders left marked open.
+Before the fix, the live site logged 4,760 open_orders_max rejections for the market makers and the ask side went empty.

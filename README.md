@@ -78,13 +78,14 @@ All in `docs/evidence/`.
 |---|---|
 | C++ unit tests (built with ASan + UBSan) | 48 checks, 0 failures |
 | C++ benchmark, 2,000,000 mixed messages | 3.2M to 3.7M msgs/sec across runs (about 270 to 310 ns per message), 1,001,276 trades |
-| Java integration tests against the real engine + SQLite | 13 tests, 72 checks, 0 failures |
+| Java integration tests against the real engine + SQLite | 14 tests, 77 checks, 0 failures |
+| Bot soak, 95 s at 8x speed | 17,159 orders, 4,187 trades, 0 risk rejections, both book sides populated (`soak-bots.txt`) |
 | SQL reads at 200,000 trades | leaderboard 1,119 ms to 0.11 ms, market summary 319 ms to 0.02 ms, candles 530 ms to 0.08 ms (`sql-perf.md`) |
 | Python flood, 8 traders x 150 orders, local | 1,200 orders, 462 trades, 560 risk rejections (rate limit and price band), HTTP p50 3.54 ms, p99 24.83 ms, engine p50 6.0 µs |
 | Chaos: `kill -9` the engine while bots trade | restarted, 139 open orders replayed from SQL, API kept answering |
 | Visual QA (headless Chromium, 1440 px and 390 px) | no horizontal overflow, no console errors besides the intended 422 risk rejection (`screenshot-*.png`) |
 
-The Java tests cover: the happy path landing in SQL, risk rejections never reaching the engine, self-trade prevention, cancel ownership, double cancel, FOK leaving the book untouched, restart recovery with order ids continuing, engine crash recovery, token hashing and impersonation, trigger aggregates matching a full recompute, pruning leaving PnL unchanged, malformed JSON, unknown routes and path traversal.
+The Java tests cover: the happy path landing in SQL, risk rejections never reaching the engine, self-trade prevention, cancel ownership, double cancel, FOK leaving the book untouched, restart recovery with order ids continuing, engine crash recovery, token hashing and impersonation, finished partial fills never counting as open orders, trigger aggregates matching a full recompute, pruning leaving PnL unchanged, malformed JSON, unknown routes and path traversal.
 
 ## Live vs simulated
 
