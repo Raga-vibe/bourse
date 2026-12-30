@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trade · Bourse</title>
+<meta name="description" content="A live stock exchange: C++ matching engine, Java server, SQL ledger.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<meta name="bourse-backend" content="https://bourse-zimr.onrender.com">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="/" aria-label="Bourse home">
+    <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M4 24 L11 14 L17 19 L28 6" /><circle cx="28" cy="6" r="2.6"/></svg>
+    <h1 class="grad">Bourse</h1>
+  </a>
+  <div class="top-right">
+    <div class="live" id="live"><span class="dot"></span><span id="liveText">connecting</span></div>
+    <a class="icon-link" href="https://github.com/Raga-vibe/bourse" target="_blank" rel="noopener" aria-label="Source on GitHub"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg></a>
+  </div>
+</header>
+
+<div class="banner" id="banner" hidden role="status">Waking the exchange up, about a minute.</div>
+
+<nav class="tickers" id="tickers" aria-label="Listed symbols"><div class="tick skeleton"></div><div class="tick skeleton"></div><div class="tick skeleton"></div><div class="tick skeleton"></div></nav>
+
+<main class="grid">
+  <section class="card chart-card">
+    <div class="card-head">
+      <div>
+        <h2 id="symTitle">ZEPH</h2>
+        <span class="muted" id="symName"></span>
+      </div>
+      <div class="quote">
+        <span class="last" id="symLast">--</span>
+        <span class="chg" id="symChg">--</span>
+      </div>
+    </div>
+    <canvas id="chart" height="260" aria-label="One-minute candles"></canvas>
+    <div class="chart-foot muted"><span id="symStats"></span></div>
+  </section>
+
+  <section class="card book-card">
+    <div class="card-head"><h2>Book</h2><span class="muted" id="spread"></span></div>
+    <div class="book-cols muted"><span>Price</span><span>Size</span><span>Orders</span></div>
+    <div id="asks" class="book asks"></div>
+    <div class="mid" id="mid">--</div>
+    <div id="bids" class="book bids"></div>
+  </section>
+
+  <section class="card ticket-card">
+    <div class="card-head"><h2>Trade</h2><span class="muted"><span id="whoami">not signed in</span> <button type="button" class="link" id="signOut" hidden>sign out</button></span></div>
+    <form id="joinForm" class="join">
+      <label for="name">Pick a name · 100,000 play money</label>
+      <div class="row">
+        <input id="name" aria-describedby="joinErr" name="name" placeholder="e.g. qeeb" autocomplete="off" maxlength="24" required pattern="[a-z0-9_]{2,24}">
+        <button type="submit">Join</button>
+      </div>
+      <p class="result bad" id="joinErr" aria-live="polite"></p>
+    </form>
+    <form id="orderForm" class="ticket" hidden>
+      <div class="seg" role="radiogroup" aria-label="Side">
+        <button type="button" data-side="B" class="buy on" role="radio" aria-checked="true">Buy</button>
+        <button type="button" data-side="S" class="sell" role="radio" aria-checked="false">Sell</button>
+      </div>
+      <label>Type
+        <select id="otype">
+          <option value="L">Limit</option>
+          <option value="M">Market</option>
+          <option value="I">IOC</option>
+          <option value="F">Fill or kill</option>
+        </select>
+      </label>
+      <div class="row2">
+        <label>Price<input id="price" type="number" step="0.01" min="0.01" inputmode="decimal"></label>
+        <label>Quantity<input id="qty" type="number" step="1" min="1" value="50" inputmode="numeric"></label>
+      </div>
+      <button type="submit" id="submitBtn" class="go buy">Buy ZEPH</button>
+      <div id="result" class="result" aria-live="polite"></div>
+    </form>
+  </section>
+
+  <section class="card tape-card">
+    <div class="card-head"><h2>Trades</h2></div>
+    <div class="tape" id="tape"></div>
+  </section>
+
+  <section class="card mine-card">
+    <div class="card-head"><h2>Your orders</h2><span class="muted" id="myPnl"></span></div>
+    <div id="mine" class="mine"><p class="muted empty">No orders yet.</p></div>
+  </section>
+
+  <section class="card board-card">
+    <div class="card-head"><h2>Leaderboard</h2></div>
+    <table class="board"><thead><tr><th>#</th><th>Trader</th><th>PnL</th><th>Fills</th></tr></thead><tbody id="board"></tbody></table>
+  </section>
+
+  <section class="card engine-card">
+    <div class="card-head"><h2>Engine</h2><span class="muted" id="uptime"></span></div>
+    <div class="stats" id="engineStats"></div>
+    <h3>Risk</h3>
+    <div id="risk" class="risk muted">All clear.</div>
+  </section>
+
+</main>
+
+<footer class="foot muted">Play money · fictional companies</footer>
+<script src="app.js"></script>
+</body>
+</html>

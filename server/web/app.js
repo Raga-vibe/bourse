@@ -74,7 +74,7 @@
       const chg = $("symChg");
       chg.textContent = `${signed(cur.change)} (${cur.change_pct > 0 ? "+" : ""}${Number(cur.change_pct).toFixed(2)}%) vs ref ${money(cur.ref_price)}`;
       chg.className = "chg " + (cur.change >= 0 ? "up" : "down");
-      $("symStats").textContent = cur.vwap ? `VWAP ${money(cur.vwap)} · vol ${cur.volume.toLocaleString()} · ${cur.trades} trades` : "no trades yet";
+      $("symStats").textContent = cur.vwap ? `VWAP ${money(cur.vwap)} · vol ${cur.volume.toLocaleString()}` : "";
       // Follow the market until the trader types a price of their own.
       if (!state.priceTouched || !$("price").value) $("price").value = (cur.last / 100).toFixed(2);
     }
@@ -201,7 +201,7 @@
   function signOut() {
     state.me = ""; state.token = "";
     localStorage.removeItem("bourse.trader"); localStorage.removeItem("bourse.token");
-    $("mine").innerHTML = `<p class="muted empty">Join to place orders.</p>`;
+    $("mine").innerHTML = `<p class="muted empty">No orders yet.</p>`;
     $("myPnl").textContent = "";
     showSignedIn();
   }
@@ -286,7 +286,7 @@
       $("myPnl").innerHTML = pos.length ? `PnL <span class="${pnl >= 0 ? "up" : "down"}">${signed(pnl)}</span>${parts.length ? " · " + esc(parts.join(" ")) : ""}` : "";
     }
     if (!Array.isArray(orders) || !orders.length) {
-      $("mine").innerHTML = `<p class="muted empty">No orders yet. Click a price in the book to fill the ticket.</p>`;
+      $("mine").innerHTML = `<p class="muted empty">No orders yet.</p>`;
       return;
     }
     $("mine").innerHTML = `<table><thead><tr><th>#</th><th>Sym</th><th>Side</th><th>Px</th><th>Fill</th><th>Status</th><th></th></tr></thead><tbody>${
@@ -309,15 +309,15 @@
     const cell = (v, k) => `<div class="stat"><b>${v}</b><span>${k}</span></div>`;
     const num = (n) => `<span class="count" data-to="${n}">${Number(n).toLocaleString()}</span>`;
     $("engineStats").innerHTML =
-      cell(l.p50_ns ? (l.p50_ns / 1000).toFixed(1) + " µs" : "--", "p50 engine time") +
-      cell(l.p99_ns ? (l.p99_ns / 1000).toFixed(1) + " µs" : "--", "p99 engine time") +
-      cell(num(e.resting), "resting orders") +
-      cell(num(e.orders), "orders matched") +
-      cell(num(e.trades), "trades printed") +
+      cell(l.p50_ns ? (l.p50_ns / 1000).toFixed(1) + " µs" : "--", "p50") +
+      cell(l.p99_ns ? (l.p99_ns / 1000).toFixed(1) + " µs" : "--", "p99") +
+      cell(num(e.resting), "resting") +
+      cell(num(e.orders), "orders") +
+      cell(num(e.trades), "trades") +
       cell(num(e.cancels), "cancels");
     countUp();
     const up = body.uptime_s;
-    $("uptime").textContent = `up ${up > 3600 ? Math.floor(up / 3600) + "h " : ""}${Math.floor(up % 3600 / 60)}m · ${body.replayed_on_start} orders recovered at boot`;
+    $("uptime").textContent = `up ${up > 3600 ? Math.floor(up / 3600) + "h " : ""}${Math.floor(up % 3600 / 60)}m`;
     const r = await api("/api/risk");
     const recent = r.body?.recent || [];
     if (recent.length) {

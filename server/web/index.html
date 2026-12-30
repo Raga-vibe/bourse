@@ -3,123 +3,75 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Bourse · a tiny stock exchange</title>
+<title>Bourse · a stock exchange built from scratch</title>
 <meta name="description" content="A live stock exchange: C++ matching engine, Java server, SQL ledger.">
+<meta property="og:title" content="Bourse">
+<meta property="og:description" content="A stock exchange, built from scratch. C++ matches. Java guards. SQL remembers.">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
-<meta name="bourse-backend" content="https://bourse-zimr.onrender.com">
-<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="landing.css">
 </head>
 <body>
-<header class="top">
-  <div class="brand">
-    <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M4 24 L11 14 L17 19 L28 6" /><circle cx="28" cy="6" r="2.6"/></svg>
-    <div>
-      <h1 class="grad">Bourse</h1>
-      <p>A tiny stock exchange. C++ matches, Java serves, SQL remembers.</p>
-    </div>
-  </div>
-  <div class="live" id="live"><span class="dot"></span><span id="liveText">connecting</span></div>
+<header class="nav">
+  <a class="logo" href="/" aria-label="Bourse home">
+    <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M4 24 L11 14 L17 19 L28 6"/><circle cx="28" cy="6" r="2.6"/></svg>
+    <span>Bourse</span>
+  </a>
+  <nav class="nav-links">
+    <a href="https://github.com/Raga-vibe/bourse" target="_blank" rel="noopener">GitHub</a>
+    <a class="btn btn-sm" href="trade.html">Trade</a>
+  </nav>
 </header>
 
-<div class="banner" id="banner" hidden role="status">Waking the exchange up. Free servers nap when idle; this takes up to a minute.</div>
-
-<nav class="tickers" id="tickers" aria-label="Listed symbols"><div class="tick skeleton"></div><div class="tick skeleton"></div><div class="tick skeleton"></div><div class="tick skeleton"></div></nav>
-
-<main class="grid">
-  <section class="card chart-card">
-    <div class="card-head">
-      <div>
-        <h2 id="symTitle">ZEPH</h2>
-        <span class="muted" id="symName"></span>
-      </div>
-      <div class="quote">
-        <span class="last" id="symLast">--</span>
-        <span class="chg" id="symChg">--</span>
+<main>
+  <section class="hero">
+    <div class="hero-copy">
+      <span class="pill"><span class="dot"></span><span id="pillText">Market open</span></span>
+      <h1>A stock exchange,<br><span class="grad">built from scratch.</span></h1>
+      <p class="lede">Real orders. Real matching. Play money.</p>
+      <div class="cta">
+        <a class="btn" href="trade.html">Start trading</a>
+        <a class="btn btn-ghost" href="https://github.com/Raga-vibe/bourse" target="_blank" rel="noopener">View code</a>
       </div>
     </div>
-    <canvas id="chart" height="260" aria-label="One-minute candles"></canvas>
-    <div class="chart-foot muted">
-      <span>1-minute candles from <code>v_candles_1m</code></span>
-      <span id="symStats"></span>
+
+    <div class="hero-card" aria-label="Live ZEPH market">
+      <div class="hc-head">
+        <div><b id="hcSym">ZEPH</b><span id="hcName">Zephyr Robotics</span></div>
+        <div class="hc-quote"><b id="hcLast">--</b><span id="hcChg"></span></div>
+      </div>
+      <canvas id="spark" height="120" aria-hidden="true"></canvas>
+      <div class="hc-book">
+        <div id="hcAsks" class="side asks"></div>
+        <div id="hcBids" class="side bids"></div>
+      </div>
     </div>
   </section>
 
-  <section class="card book-card">
-    <div class="card-head"><h2>Order book</h2><span class="muted" id="spread"></span></div>
-    <div class="book-cols muted"><span>Price</span><span>Size</span><span>Orders</span></div>
-    <div id="asks" class="book asks"></div>
-    <div class="mid" id="mid">--</div>
-    <div id="bids" class="book bids"></div>
+  <div class="marquee" aria-label="Live prices"><div class="track" id="track"></div></div>
+
+  <section class="stats">
+    <div><b class="num" id="sLat">--</b><span>engine p50</span></div>
+    <div><b class="num" id="sTrades">--</b><span>trades matched</span></div>
+    <div><b class="num">3.2M</b><span>msgs / sec</span></div>
   </section>
 
-  <section class="card ticket-card">
-    <div class="card-head"><h2>Trade</h2><span class="muted"><span id="whoami">not signed in</span> <button type="button" class="link" id="signOut" hidden>sign out</button></span></div>
-    <form id="joinForm" class="join">
-      <label for="name">Claim a trader name and get 100,000.00 of play money</label>
-      <div class="row">
-        <input id="name" aria-describedby="joinErr" name="name" placeholder="e.g. qeeb" autocomplete="off" maxlength="24" required pattern="[a-z0-9_]{2,24}">
-        <button type="submit">Join</button>
-      </div>
-      <p class="result bad" id="joinErr" aria-live="polite"></p>
-    </form>
-    <form id="orderForm" class="ticket" hidden>
-      <div class="seg" role="radiogroup" aria-label="Side">
-        <button type="button" data-side="B" class="buy on" role="radio" aria-checked="true">Buy</button>
-        <button type="button" data-side="S" class="sell" role="radio" aria-checked="false">Sell</button>
-      </div>
-      <label>Type
-        <select id="otype">
-          <option value="L">Limit (rests on the book)</option>
-          <option value="M">Market (takes liquidity now)</option>
-          <option value="I">IOC (fill now, cancel rest)</option>
-          <option value="F">Fill-or-kill (all or nothing)</option>
-        </select>
-      </label>
-      <div class="row2">
-        <label>Price<input id="price" type="number" step="0.01" min="0.01" inputmode="decimal"></label>
-        <label>Quantity<input id="qty" type="number" step="1" min="1" value="50" inputmode="numeric"></label>
-      </div>
-      <button type="submit" id="submitBtn" class="go buy">Buy ZEPH</button>
-      <div id="result" class="result" aria-live="polite"></div>
-      <p class="hint muted">Try breaking it: a price far from the reference, 20,000 shares, or buying from yourself.</p>
-    </form>
+  <section class="stack">
+    <div class="tile"><code>C++</code><b>Matches</b></div>
+    <div class="tile"><code>Java</code><b>Guards</b></div>
+    <div class="tile"><code>SQL</code><b>Remembers</b></div>
+    <div class="tile"><code>Python</code><b>Simulates</b></div>
   </section>
 
-  <section class="card tape-card">
-    <div class="card-head"><h2>Trades</h2><span class="muted">newest first</span></div>
-    <div class="tape" id="tape"></div>
-  </section>
-
-  <section class="card mine-card">
-    <div class="card-head"><h2>Your orders</h2><span class="muted" id="myPnl"></span></div>
-    <div id="mine" class="mine"><p class="muted empty">Join to place orders.</p></div>
-  </section>
-
-  <section class="card board-card">
-    <div class="card-head"><h2>Leaderboard</h2><span class="muted">PnL marked to last price</span></div>
-    <table class="board"><thead><tr><th>#</th><th>Trader</th><th>PnL</th><th>Fills</th></tr></thead><tbody id="board"></tbody></table>
-  </section>
-
-  <section class="card engine-card">
-    <div class="card-head"><h2>Engine</h2><span class="muted" id="uptime"></span></div>
-    <div class="stats" id="engineStats"></div>
-    <h3>Risk desk</h3>
-    <div id="risk" class="risk muted">No rejections yet.</div>
-  </section>
-
-  <section class="card how-card">
-    <h2>How an order travels</h2>
-    <ol class="flow">
-      <li><b>Java</b><span>HTTP API checks your token, then risk: price band, size, notional, open orders, rate limit. Fails closed.</span></li>
-      <li><b>C++</b><span>Matching engine over a pipe. Price-time priority, self-trade prevention, IOC and FOK.</span></li>
-      <li><b>SQL</b><span>Ledger in one transaction. Triggers fill resting orders, block overfills and keep positions, stats and candles current. Views shape them.</span></li>
-      <li><b>Python</b><span>A small simulator floods the API to prove it holds up.</span></li>
-    </ol>
-    <a class="gh" href="https://github.com/Raga-vibe/bourse" target="_blank" rel="noopener">Source on GitHub</a>
+  <section class="end">
+    <h2>Your 100,000 is waiting.</h2>
+    <a class="btn" href="trade.html">Open the exchange</a>
   </section>
 </main>
 
-<footer class="foot muted">Play money only. Prices are fictional. Built by Raga.</footer>
-<script src="app.js"></script>
+<footer class="foot">
+  <span>Play money · fictional companies</span>
+  <a href="https://github.com/Raga-vibe" target="_blank" rel="noopener">Built by Raga</a>
+</footer>
+<script src="landing.js"></script>
 </body>
 </html>

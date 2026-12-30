@@ -13,6 +13,7 @@
   --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
 }
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 html, body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 var(--sans); }
 body {
   background:
@@ -43,7 +44,10 @@ h2 { font-size: 15px; }
 h3 { font-size: 13px; margin: 14px 0 8px; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; }
 
 .top { display: flex; justify-content: space-between; align-items: center; padding: 18px 22px 10px; gap: 12px; }
-.brand { display: flex; gap: 12px; align-items: center; }
+.brand { display: flex; gap: 12px; align-items: center; text-decoration: none; }
+.top-right { display: flex; gap: 10px; align-items: center; }
+.icon-link { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); }
+.icon-link svg { width: 16px; height: 16px; fill: var(--text); }
 .brand svg { width: 38px; height: 38px; flex: none; background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; padding: 6px; }
 .brand path { fill: none; stroke: var(--accent); stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
 .brand circle { fill: var(--buy); }
@@ -67,7 +71,7 @@ h3 { font-size: 13px; margin: 14px 0 8px; color: var(--muted); text-transform: u
 @keyframes fd { from { background: rgba(255,92,108,.25); } }
 
 .grid { display: grid; gap: 14px; padding: 0 22px 22px; grid-template-columns: minmax(0, 2fr) minmax(250px, 1fr) minmax(270px, 1fr); grid-template-areas:
-  "chart book ticket" "tape book mine" "board engine how"; }
+  "chart book ticket" "tape book mine" "board board engine"; }
 .card { background: linear-gradient(180deg, var(--panel), #0f141e); border: 1px solid var(--line); border-radius: 14px; padding: 14px; min-width: 0; }
 .card-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-bottom: 10px; }
 .chart-card { grid-area: chart; } .book-card { grid-area: book; } .ticket-card { grid-area: ticket; }
@@ -78,7 +82,7 @@ h3 { font-size: 13px; margin: 14px 0 8px; color: var(--muted); text-transform: u
 .quote .last { font-size: 22px; display: block; }
 .quote .chg { font-size: 12px; }
 #chart { width: 100%; display: block; }
-.chart-foot { display: flex; justify-content: space-between; font-size: 12px; margin-top: 6px; gap: 8px; flex-wrap: wrap; }
+.chart-foot { display: flex; justify-content: flex-end; font-size: 12px; margin-top: 6px; gap: 8px; flex-wrap: wrap; }
 
 .book-cols, .lvl { display: grid; grid-template-columns: 1fr 1fr 64px; font-family: var(--mono); font-size: 12.5px; }
 .book-cols { font-family: var(--sans); font-size: 11px; text-transform: uppercase; letter-spacing: .06em; padding: 0 6px 6px; }
@@ -146,11 +150,11 @@ button { font: inherit; cursor: pointer; border-radius: 9px; border: 1px solid v
 
 @media (max-width: 1100px) {
   .grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas:
-    "chart chart" "book ticket" "tape mine" "board engine" "how how"; }
+    "chart chart" "book ticket" "tape mine" "board engine"; }
 }
 @media (max-width: 680px) {
   .top, .tickers, .grid { padding-left: 12px; padding-right: 12px; }
-  .grid { grid-template-columns: minmax(0, 1fr); grid-template-areas: "chart" "ticket" "book" "tape" "mine" "board" "engine" "how"; }
+  .grid { grid-template-columns: minmax(0, 1fr); grid-template-areas: "chart" "ticket" "book" "tape" "mine" "board" "engine"; }
   .brand p { display: none; }
   .stats { grid-template-columns: repeat(2, 1fr); }
 }

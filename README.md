@@ -15,11 +15,11 @@ Not a chart of fake numbers. Every price on the screen came from two orders meet
 | SQL (SQLite) | Ledger, integrity triggers, trigger-maintained positions/stats/candles, PnL and latency views | `sql/` |
 | Python | Load simulator that hammers the API and reports latency | `sim/flood.py` |
 
-No TypeScript, no frameworks. The dashboard is plain HTML, CSS and a single JavaScript file.
+No TypeScript, no frameworks. The landing page (`index.html`) and the exchange (`trade.html`) are plain HTML, CSS and JavaScript.
 
 ## Verify in 2 minutes
 
-1. Open the live URL. The tickers and order book move on their own: five bots are trading.
+1. Open the live URL. The landing page shows a live ZEPH book and price line. Press **Start trading**; the tickers and order book move on their own because five bots are trading.
 2. Claim a trader name and press **Join**. You get 100,000.00 of play money and a secret token stored in your browser; nobody else can trade or cancel as you.
 3. Click a price in the order book, then **Buy**. The result line shows the order id, fills and the time spent inside the C++ engine (in microseconds).
 4. Break it on purpose: set the price to 999, or the quantity to 20000. The risk desk rejects it before it reaches the engine, and the rejection shows up in the Engine card.
