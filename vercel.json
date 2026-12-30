@@ -1,0 +1,11 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "installCommand": "echo no install",
+  "buildCommand": "echo static dashboard, no build",
+  "outputDirectory": "server/web",
+  "rewrites": [
+    { "source": "/api/:path*", "destination": "https://bourse-zimr.onrender.com/api/:path*" },
+    { "source": "/healthz", "destination": "https://bourse-zimr.onrender.com/healthz" }
+  ]
+}

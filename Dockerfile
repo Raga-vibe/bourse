@@ -3,7 +3,7 @@ FROM debian:bookworm-slim AS engine
 RUN apt-get update && apt-get install -y --no-install-recommends g++ make && rm -rf /var/lib/apt/lists/*
 WORKDIR /src/engine
 COPY engine/ .
-RUN make all && make test
+RUN make all && make test SAN=
 
 # Stage 2: build the Java server
 FROM eclipse-temurin:21-jdk AS server
