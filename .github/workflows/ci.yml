@@ -1,0 +1,35 @@
+name: ci
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: C++ engine (build, tests under ASan/UBSan, benchmark)
+        run: |
+          cd engine
+          make all test
+          make bench | tee ../bench.json
+      - name: Java server (compile with -Werror, integration tests against the real engine)
+        run: cd server && ./build.sh test
+      - name: SQL schema loads cleanly
+        run: |
+          sqlite3 /tmp/ci.db < sql/schema.sql
+          sqlite3 /tmp/ci.db < sql/views.sql
+          sqlite3 /tmp/ci.db < sql/seed.sql
+          sqlite3 /tmp/ci.db "SELECT symbol, last FROM v_market_summary;"
+      - name: End-to-end with the Python simulator
+        run: |
+          cd server
+          BOURSE_DB=/tmp/e2e.db PORT=8080 BOURSE_BOTS=on java -jar bourse.jar &
+          for i in $(seq 1 30); do curl -sf localhost:8080/healthz && break; sleep 1; done
+          python3 ../sim/flood.py --url http://localhost:8080 --traders 6 --orders 100
+      - name: Docker image builds
+        run: docker build -t bourse .

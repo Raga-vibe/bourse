@@ -1,0 +1,11 @@
+  ok   testJsonRoundTrip
+  ok   testStatementSplitterKeepsTriggers
+  ok   testRiskRules
+  ok   testRateLimit
+  ok   testCrossingOrdersLandInLedger
+  ok   testRiskRejectionNeverReachesEngine
+  ok   testSelfTradeAndCancelOwnership
+  ok   testFillOrKillLeavesBookUntouched
+  ok   testRecoveryReplaysOpenOrders
+  ok   testHttpApi
+java tests: 10 passed, 0 failed, 51 checks

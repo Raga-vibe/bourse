@@ -1,0 +1,9 @@
+engine/build/
+server/out/
+server/lib/
+server/bourse.jar
+*.db
+*.db-shm
+*.db-wal
+__pycache__/
+.DS_Store

@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bourse · a tiny stock exchange</title>
+<meta name="description" content="A live stock exchange: C++ matching engine, Java server, SQL ledger.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M4 24 L11 14 L17 19 L28 6" /><circle cx="28" cy="6" r="2.6"/></svg>
+    <div>
+      <h1>Bourse</h1>
+      <p>A tiny stock exchange. C++ matches, Java serves, SQL remembers.</p>
+    </div>
+  </div>
+  <div class="live" id="live"><span class="dot"></span><span id="liveText">connecting</span></div>
+</header>
+
+<nav class="tickers" id="tickers" aria-label="Listed symbols"></nav>
+
+<main class="grid">
+  <section class="card chart-card">
+    <div class="card-head">
+      <div>
+        <h2 id="symTitle">OFFA</h2>
+        <span class="muted" id="symName"></span>
+      </div>
+      <div class="quote">
+        <span class="last" id="symLast">--</span>
+        <span class="chg" id="symChg">--</span>
+      </div>
+    </div>
+    <canvas id="chart" height="260" aria-label="One-minute candles"></canvas>
+    <div class="chart-foot muted">
+      <span>1-minute candles from <code>v_candles_1m</code></span>
+      <span id="symStats"></span>
+    </div>
+  </section>
+
+  <section class="card book-card">
+    <div class="card-head"><h2>Order book</h2><span class="muted" id="spread"></span></div>
+    <div class="book-cols muted"><span>Price</span><span>Size</span><span>Orders</span></div>
+    <div id="asks" class="book asks"></div>
+    <div class="mid" id="mid">--</div>
+    <div id="bids" class="book bids"></div>
+  </section>
+
+  <section class="card ticket-card">
+    <div class="card-head"><h2>Trade</h2><span class="muted" id="whoami">not signed in</span></div>
+    <form id="joinForm" class="join">
+      <label for="name">Pick a trader name to get 100,000.00 of play money</label>
+      <div class="row">
+        <input id="name" name="name" placeholder="e.g. qeeb" autocomplete="off" maxlength="24" required pattern="[a-z0-9_]{2,24}">
+        <button type="submit">Join</button>
+      </div>
+    </form>
+    <form id="orderForm" class="ticket" hidden>
+      <div class="seg" role="radiogroup" aria-label="Side">
+        <button type="button" data-side="B" class="buy on">Buy</button>
+        <button type="button" data-side="S" class="sell">Sell</button>
+      </div>
+      <label>Type
+        <select id="otype">
+          <option value="L">Limit (rests on the book)</option>
+          <option value="M">Market (takes liquidity now)</option>
+          <option value="I">IOC (fill now, cancel rest)</option>
+          <option value="F">Fill-or-kill (all or nothing)</option>
+        </select>
+      </label>
+      <div class="row2">
+        <label>Price<input id="price" type="number" step="0.01" min="0.01" inputmode="decimal"></label>
+        <label>Quantity<input id="qty" type="number" step="1" min="1" value="50" inputmode="numeric"></label>
+      </div>
+      <button type="submit" id="submitBtn" class="go buy">Buy OFFA</button>
+      <div id="result" class="result" aria-live="polite"></div>
+      <p class="hint muted">Try breaking it: a price far from the reference, 20,000 shares, or buying from yourself.</p>
+    </form>
+  </section>
+
+  <section class="card tape-card">
+    <div class="card-head"><h2>Trades</h2><span class="muted">newest first</span></div>
+    <div class="tape" id="tape"></div>
+  </section>
+
+  <section class="card mine-card">
+    <div class="card-head"><h2>Your orders</h2><span class="muted" id="myPnl"></span></div>
+    <div id="mine" class="mine"><p class="muted empty">Join to place orders.</p></div>
+  </section>
+
+  <section class="card board-card">
+    <div class="card-head"><h2>Leaderboard</h2><span class="muted">marked to last price, in SQL</span></div>
+    <table class="board"><thead><tr><th>#</th><th>Trader</th><th>PnL</th><th>Fills</th></tr></thead><tbody id="board"></tbody></table>
+  </section>
+
+  <section class="card engine-card">
+    <div class="card-head"><h2>Engine</h2><span class="muted" id="uptime"></span></div>
+    <div class="stats" id="engineStats"></div>
+    <h3>Risk desk</h3>
+    <div id="risk" class="risk muted">No rejections yet.</div>
+  </section>
+
+  <section class="card how-card">
+    <h2>How an order travels</h2>
+    <ol class="flow">
+      <li><b>Java</b><span>HTTP API checks risk: price band, size, notional, open orders, rate limit. Fails closed.</span></li>
+      <li><b>C++</b><span>Matching engine over a pipe. Price-time priority, self-trade prevention, IOC and FOK.</span></li>
+      <li><b>SQL</b><span>Ledger in one transaction. A trigger fills resting orders and blocks overfills. Views compute PnL, candles and latency.</span></li>
+      <li><b>Python</b><span>A small simulator floods the API to prove it holds up.</span></li>
+    </ol>
+    <a class="gh" href="https://github.com/Raga-vibe/bourse" target="_blank" rel="noopener">Source on GitHub</a>
+  </section>
+</main>
+
+<footer class="foot muted">Play money only. Prices are fictional. Built by Raga.</footer>
+<script src="app.js"></script>
+</body>
+</html>
