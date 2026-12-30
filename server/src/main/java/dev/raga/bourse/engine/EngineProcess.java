@@ -63,6 +63,11 @@ public final class EngineProcess implements AutoCloseable {
     }
 
     public boolean alive() { return proc.isAlive(); }
+
+    /** Hard-kill the engine, as a crash would. Used by the recovery tests. */
+    public void kill() throws InterruptedException {
+        proc.destroyForcibly().waitFor();
+    }
     public long restarts() { return restarts; }
 
     /** Start a fresh engine; the caller is responsible for replaying open orders. */

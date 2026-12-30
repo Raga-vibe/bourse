@@ -1,10 +1,10 @@
 {
   "orders_sent": 1200,
-  "trades_printed": 448,
+  "trades_printed": 462,
   "risk_rejections": 560,
-  "seconds": 34.42,
-  "orders_per_sec": 34.9,
-  "http_p50_ms": 4.27,
-  "http_p99_ms": 19.36,
-  "engine_p50_us": 5.1
+  "seconds": 34.51,
+  "orders_per_sec": 34.8,
+  "http_p50_ms": 3.54,
+  "http_p99_ms": 24.83,
+  "engine_p50_us": 6.0
 }

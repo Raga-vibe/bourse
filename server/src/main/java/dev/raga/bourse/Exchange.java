@@ -6,6 +6,12 @@ import dev.raga.bourse.engine.Json;
 import dev.raga.bourse.risk.RiskChecker;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.security.SecureRandom;
+import java.util.Base64;
+import java.util.HexFormat;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -35,6 +41,7 @@ public final class Exchange implements AutoCloseable {
         this.engine = engine;
         this.symbols = ledger.symbols();
         this.nextId = new AtomicLong(ledger.maxOrderId());
+        ledger.rejectPending("server restarted before the engine answered");
         this.replayed = replay();
     }
 
@@ -75,11 +82,65 @@ public final class Exchange implements AutoCloseable {
         }
     }
 
-    public boolean register(String trader) throws SQLException {
+    private static final SecureRandom RANDOM = new SecureRandom();
+
+    /**
+     * Claim a trader name. Returns the secret token (shown once), or null when the
+     * name is already taken. Only the token's SHA-256 is stored.
+     */
+    public String register(String trader) throws SQLException {
         if (!RiskChecker.validTraderName(trader)) throw new IllegalArgumentException(
                 "name must be 2-24 characters: lowercase letters, digits or _");
-        return ledger.registerTrader(trader, "human");
+        byte[] raw = new byte[24];
+        RANDOM.nextBytes(raw);
+        String token = Base64.getUrlEncoder().withoutPadding().encodeToString(raw);
+        return ledger.registerTrader(trader, sha256(token)) ? token : null;
     }
+
+    /** Constant-time token check. Bots have no token and can never be driven over HTTP. */
+    public boolean authenticate(String trader, String token) throws SQLException {
+        if (trader == null || token == null || token.isEmpty()) return false;
+        String stored = ledger.tokenHash(trader);
+        if (stored == null) return false;
+        return MessageDigest.isEqual(stored.getBytes(StandardCharsets.US_ASCII),
+                sha256(token).getBytes(StandardCharsets.US_ASCII));
+    }
+
+    static String sha256(String s) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(s.getBytes(StandardCharsets.UTF_8)));
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /**
+     * Send to the engine. If the process has died, restart it, reject whatever was
+     * in flight, and rebuild the book from SQL before reporting the failure.
+     */
+    private EngineProcess.Reply send(String cmd) throws IOException, SQLException {
+        try {
+            return engine.send(cmd);
+        } catch (IOException e) {
+            recover();
+            throw new EngineUnavailable("engine restarted; the order was not accepted, please resend");
+        }
+    }
+
+    public static final class EngineUnavailable extends IOException {
+        private static final long serialVersionUID = 1L;
+        EngineUnavailable(String m) { super(m); }
+    }
+
+    private void recover() throws IOException, SQLException {
+        System.err.println("[bourse] engine down, restarting and replaying open orders from SQL");
+        engine.restart();
+        ledger.rejectPending("engine restarted before it answered");
+        replayed = replay();
+    }
+
+    public boolean engineAlive() { return engine.alive(); }
+    public long engineRestarts() { return engine.restarts(); }
 
     /** Place an order. Returns a JSON-ready result; never throws for a business rejection. */
     public Map<String, Object> place(String trader, String symbol, String side, String type, long price, long qty,
@@ -110,7 +171,7 @@ public final class Exchange implements AutoCloseable {
             long px = "M".equals(type) ? 0 : price;
             String cmd = String.format("N %d %s %s %s %d %d %s", id, symbol, side, type, px, qty, trader);
             ledger.insertPending(id, trader, symbol, side, type, px, qty);
-            EngineProcess.Reply reply = engine.send(cmd);
+            EngineProcess.Reply reply = send(cmd);
 
             List<Map<String, Object>> trades = new ArrayList<>();
             Map<String, Object> ack = reply.first("ack");
@@ -176,7 +237,7 @@ public final class Exchange implements AutoCloseable {
                 return res;
             }
             String cmd = "C " + id;
-            EngineProcess.Reply reply = engine.send(cmd);
+            EngineProcess.Reply reply = send(cmd);
             Map<String, Object> c = reply.first("cancel");
             boolean ok = c != null && Boolean.TRUE.equals(c.get("ok"));
             ledger.tx(() -> {
@@ -197,11 +258,11 @@ public final class Exchange implements AutoCloseable {
         }
     }
 
-    public Map<String, Object> depth(String symbol, int levels) throws IOException {
+    public Map<String, Object> depth(String symbol, int levels) throws IOException, SQLException {
         if (!symbols.containsKey(symbol)) throw new IllegalArgumentException("unknown symbol");
         EngineProcess.Reply reply;
         synchronized (lock) {
-            reply = engine.send("D " + symbol + " " + levels);
+            reply = send("D " + symbol + " " + levels);
         }
         Map<String, Object> d = reply.first("depth");
         d.remove("t");
@@ -209,14 +270,15 @@ public final class Exchange implements AutoCloseable {
         return d;
     }
 
-    public Map<String, Object> engineStats() throws IOException {
+    public Map<String, Object> engineStats() throws IOException, SQLException {
         EngineProcess.Reply reply;
         synchronized (lock) {
-            reply = engine.send("T");
+            reply = send("T");
         }
         Map<String, Object> s = reply.first("stats");
         s.remove("t");
         s.put("alive", engine.alive());
+        s.put("restarts", engine.restarts());
         return s;
     }
 

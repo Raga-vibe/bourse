@@ -8,19 +8,36 @@
   const TYPES = { L: "LMT", M: "MKT", I: "IOC", F: "FOK" };
 
   const state = {
-    sym: "OFFA",
+    sym: "ZEPH",
     side: "B",
     me: localStorage.getItem("bourse.trader") || "",
+    token: localStorage.getItem("bourse.token") || "",
+    failures: 0,
     summary: [],
     lastTradeId: 0,
     prevLast: {},
   };
 
+  // Every call goes through here: token header, wake-up banner, no unhandled rejections.
   async function api(path, opts = {}) {
-    const res = await fetch(path, { headers: { "Content-Type": "application/json" }, ...opts });
+    const headers = { "Content-Type": "application/json" };
+    if (state.token) headers["X-Trader-Token"] = state.token;
+    let res;
+    try {
+      res = await fetch(path, { ...opts, headers });
+    } catch (_) {
+      wake(false);
+      return { status: 0, body: null };
+    }
     let body = null;
-    try { body = await res.json(); } catch (_) { /* empty */ }
+    try { body = await res.json(); } catch (_) { /* empty or HTML error page */ }
+    wake(res.status < 500 || res.status === 503 && body && body.stage === "engine");
     return { status: res.status, body };
+  }
+
+  function wake(ok) {
+    state.failures = ok ? 0 : state.failures + 1;
+    $("banner").hidden = state.failures < 2;
   }
 
   // ---------- tickers ----------
@@ -29,7 +46,7 @@
     if (!Array.isArray(body)) return;
     state.summary = body;
     const nav = $("tickers");
-    if (!nav.children.length) {
+    if (!nav.querySelector(".tick[data-sym]")) {
       nav.innerHTML = body.map((s) => `<button class="tick" data-sym="${esc(s.symbol)}"><div class="s">${esc(s.symbol)}</div><div class="p"></div><div class="c"></div></button>`).join("");
       nav.querySelectorAll(".tick").forEach((b) => b.addEventListener("click", () => selectSymbol(b.dataset.sym)));
     }
@@ -76,7 +93,7 @@
     const { body } = await api(`/api/book/${state.sym}?depth=10`);
     if (!body || !body.bids) return;
     const max = Math.max(1, ...body.bids.map((l) => l[1]), ...body.asks.map((l) => l[1]));
-    const row = (l) => `<div class="lvl" data-px="${l[0]}"><div class="bar" style="width:${(100 * l[1] / max).toFixed(1)}%"></div><span>${money(l[0])}</span><span>${l[1].toLocaleString()}</span><span>${l[2]}</span></div>`;
+    const row = (l) => `<div class="lvl" role="button" tabindex="0" aria-label="Use price ${money(l[0])}" data-px="${l[0]}"><div class="bar" style="width:${(100 * l[1] / max).toFixed(1)}%"></div><span>${money(l[0])}</span><span>${l[1].toLocaleString()}</span><span>${l[2]}</span></div>`;
     $("asks").innerHTML = body.asks.map(row).join("") || `<p class="muted empty">no asks</p>`;
     $("bids").innerHTML = body.bids.map(row).join("") || `<p class="muted empty">no bids</p>`;
     const bb = body.bids[0], ba = body.asks[0];
@@ -87,9 +104,11 @@
       $("mid").textContent = "--";
       $("spread").textContent = "";
     }
-    document.querySelectorAll(".lvl").forEach((el) => el.addEventListener("click", () => {
-      $("price").value = (Number(el.dataset.px) / 100).toFixed(2);
-    }));
+    document.querySelectorAll(".lvl").forEach((el) => {
+      const use = () => { $("price").value = (Number(el.dataset.px) / 100).toFixed(2); };
+      el.addEventListener("click", use);
+      el.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); use(); } });
+    });
   }
 
   // ---------- trade tape ----------
@@ -177,8 +196,18 @@
     $("price").disabled = $("otype").value === "M";
   }
 
+  function signOut() {
+    state.me = ""; state.token = "";
+    localStorage.removeItem("bourse.trader"); localStorage.removeItem("bourse.token");
+    $("mine").innerHTML = `<p class="muted empty">Join to place orders.</p>`;
+    $("myPnl").textContent = "";
+    showSignedIn();
+  }
+
   function showSignedIn() {
+    if (state.me && !state.token) { state.me = ""; localStorage.removeItem("bourse.trader"); }
     const on = !!state.me;
+    $("signOut").hidden = !on;
     $("joinForm").hidden = on;
     $("orderForm").hidden = !on;
     $("whoami").textContent = on ? `as ${state.me}` : "not signed in";
@@ -188,19 +217,25 @@
   $("joinForm").addEventListener("submit", async (e) => {
     e.preventDefault();
     const name = $("name").value.trim().toLowerCase();
+    $("joinErr").textContent = "";
     const { status, body } = await api("/api/traders", { method: "POST", body: JSON.stringify({ name }) });
-    if (status >= 400) { alert(body?.error || "Could not join"); return; }
-    state.me = name;
+    if (status !== 201 || !body?.token) { $("joinErr").textContent = body?.error || "Could not join, try again."; return; }
+    state.me = name; state.token = body.token;
     localStorage.setItem("bourse.trader", name);
+    localStorage.setItem("bourse.token", body.token);
     showSignedIn(); loadMine();
   });
 
   document.querySelectorAll(".seg button").forEach((b) => b.addEventListener("click", () => {
     state.side = b.dataset.side;
-    document.querySelectorAll(".seg button").forEach((x) => x.classList.toggle("on", x === b));
+    document.querySelectorAll(".seg button").forEach((x) => {
+      x.classList.toggle("on", x === b);
+      x.setAttribute("aria-checked", String(x === b));
+    });
     updateSubmitLabel();
   }));
   $("otype").addEventListener("change", updateSubmitLabel);
+  $("signOut").addEventListener("click", signOut);
 
   $("orderForm").addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -212,7 +247,8 @@
     };
     const { status, body } = await api("/api/orders", { method: "POST", body: JSON.stringify(order) });
     btn.disabled = false;
-    if (!body) { out.className = "result bad"; out.textContent = `HTTP ${status}`; return; }
+    if (status === 401) { signOut(); $("joinErr").textContent = "Your session expired. Claim a name again."; return; }
+    if (!body) { out.className = "result bad"; out.textContent = status ? `Server error (HTTP ${status})` : "Can't reach the exchange. Retrying in the background."; return; }
     if (body.stage === "risk") {
       out.className = "result bad";
       out.textContent = `Risk rejected (${body.rule}): ${body.reason}`;
@@ -228,7 +264,8 @@
   });
 
   async function cancelOrder(id) {
-    const { body } = await api(`/api/orders/${id}?trader=${encodeURIComponent(state.me)}`, { method: "DELETE" });
+    const { status, body } = await api(`/api/orders/${id}?trader=${encodeURIComponent(state.me)}`, { method: "DELETE" });
+    if (status === 401) { signOut(); return; }
     $("result").className = "result " + (body?.ok ? "warn" : "bad");
     $("result").textContent = body?.ok ? `#${id} cancelled` : `#${id}: ${body?.reason || "cancel failed"}`;
     loadMine(); loadBook();
@@ -250,7 +287,7 @@
       return;
     }
     $("mine").innerHTML = `<table><thead><tr><th>#</th><th>Sym</th><th>Side</th><th>Px</th><th>Fill</th><th>Status</th><th></th></tr></thead><tbody>${
-      orders.map((o) => `<tr><td>${o.id}</td><td>${esc(o.symbol)}</td><td class="${o.side === "B" ? "up" : "down"}">${o.side === "B" ? "BUY" : "SELL"} <span class="tag">${TYPES[o.type]}</span></td><td>${o.type === "M" ? "mkt" : money(o.price)}</td><td>${o.filled}/${o.qty}</td><td class="st-${esc(o.status)}" title="${esc(o.reason || "")}">${esc(o.status)}</td><td>${o.status === "resting" || o.status === "partial" ? `<button class="x" data-id="${o.id}">Cancel</button>` : ""}</td></tr>`).join("")
+      orders.map((o) => `<tr><td>${o.id}</td><td>${esc(o.symbol)}</td><td class="${o.side === "B" ? "up" : "down"}">${o.side === "B" ? "BUY" : "SELL"} <span class="tag">${TYPES[o.type]}</span></td><td>${o.type === "M" ? "mkt" : money(o.price)}</td><td>${o.filled}/${o.qty}</td><td class="st-${esc(o.status)}" title="${esc(o.reason || "")}">${esc(o.status)}</td><td>${o.status === "resting" || o.status === "partial" ? `<button class="x" data-id="${o.id}" aria-label="Cancel order ${o.id}" title="Cancel">✕</button>` : ""}</td></tr>`).join("")
     }</tbody></table>`;
     $("mine").querySelectorAll(".x").forEach((b) => b.addEventListener("click", () => cancelOrder(b.dataset.id)));
   }
@@ -267,13 +304,15 @@
     if (!body?.engine) return;
     const e = body.engine, l = body.latency || {};
     const cell = (v, k) => `<div class="stat"><b>${v}</b><span>${k}</span></div>`;
+    const num = (n) => `<span class="count" data-to="${n}">${Number(n).toLocaleString()}</span>`;
     $("engineStats").innerHTML =
       cell(l.p50_ns ? (l.p50_ns / 1000).toFixed(1) + " µs" : "--", "p50 engine time") +
       cell(l.p99_ns ? (l.p99_ns / 1000).toFixed(1) + " µs" : "--", "p99 engine time") +
-      cell(e.resting.toLocaleString(), "resting orders") +
-      cell(body.ledger.orders.toLocaleString(), "orders in SQL") +
-      cell(body.ledger.trades.toLocaleString(), "trades in SQL") +
-      cell(e.cancels.toLocaleString(), "cancels");
+      cell(num(e.resting), "resting orders") +
+      cell(num(e.orders), "orders matched") +
+      cell(num(e.trades), "trades printed") +
+      cell(num(e.cancels), "cancels");
+    countUp();
     const up = body.uptime_s;
     $("uptime").textContent = `up ${up > 3600 ? Math.floor(up / 3600) + "h " : ""}${Math.floor(up % 3600 / 60)}m · ${body.replayed_on_start} orders recovered at boot`;
     const r = await api("/api/risk");
@@ -283,6 +322,24 @@
     }
   }
 
+  // Number ticker: animate each stat from its previous value.
+  const shown = {};
+  function countUp() {
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    document.querySelectorAll(".count").forEach((el, i) => {
+      const to = Number(el.dataset.to), from = shown[i] ?? to;
+      shown[i] = to;
+      if (reduce || from === to) { el.textContent = to.toLocaleString(); return; }
+      const t0 = performance.now();
+      const step = (t) => {
+        const k = Math.min(1, (t - t0) / 600);
+        el.textContent = Math.round(from + (to - from) * (1 - Math.pow(1 - k, 3))).toLocaleString();
+        if (k < 1) requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step);
+    });
+  }
+
   // ---------- live feed ----------
   let pending = null;
   function refreshMarket() {
@@ -290,10 +347,19 @@
     pending = setTimeout(() => { pending = null; loadBook(); loadTrades(); loadSummary(); }, 250);
   }
 
+  // Vercel's proxy buffers long-lived responses, so the live feed connects to the
+  // backend directly when the page is served from somewhere else. Polling covers gaps.
+  function streamUrl() {
+    const meta = document.querySelector('meta[name="bourse-backend"]');
+    const backend = meta && meta.content;
+    if (backend && location.hostname.endsWith(".vercel.app")) return backend + "/api/stream";
+    return "/api/stream";
+  }
+
   function connect() {
-    const es = new EventSource("/api/stream");
+    const es = new EventSource(streamUrl());
     es.onopen = () => { $("live").classList.add("on"); $("liveText").textContent = "live"; };
-    es.onerror = () => { $("live").classList.remove("on"); $("liveText").textContent = "reconnecting"; };
+    es.onerror = () => { $("live").classList.remove("on"); $("liveText").textContent = "polling"; };
     es.onmessage = (m) => {
       let ev; try { ev = JSON.parse(m.data); } catch (_) { return; }
       if (ev.t === "trade" && ev.sym === state.sym) refreshMarket();
@@ -302,15 +368,21 @@
     };
   }
 
-  window.addEventListener("resize", () => loadCandles());
+  let resizeT = null;
+  window.addEventListener("resize", () => { clearTimeout(resizeT); resizeT = setTimeout(loadCandles, 150); });
   showSignedIn();
   selectSymbol(state.sym);
   loadBoard(); loadStats(); loadMine();
   connect();
-  setInterval(loadSummary, 3000);
-  setInterval(loadBook, 2000);
-  setInterval(loadCandles, 5000);
-  setInterval(loadBoard, 4000);
-  setInterval(loadStats, 5000);
-  setInterval(loadMine, 6000);
+  // Poll only while the tab is visible; catch up at once when it comes back.
+  const every = (fn, ms) => setInterval(() => { if (!document.hidden) fn(); }, ms);
+  every(loadSummary, 3000);
+  every(loadBook, 2000);
+  every(loadCandles, 5000);
+  every(loadBoard, 4000);
+  every(loadStats, 5000);
+  every(loadMine, 6000);
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) { loadSummary(); loadBook(); loadTrades(); loadCandles(); loadBoard(); loadStats(); loadMine(); }
+  });
 })();

@@ -38,7 +38,7 @@ public final class ApiServer {
         server = HttpServer.create(new InetSocketAddress(port), 128);
         server.setExecutor(Executors.newVirtualThreadPerTaskExecutor());
         server.createContext("/api/", this::api);
-        server.createContext("/healthz", h -> send(h, 200, Map.of("ok", true)));
+        server.createContext("/healthz", h -> send(h, ex.engineAlive() ? 200 : 503, Map.of("ok", ex.engineAlive())));
         server.createContext("/", this::statics);
     }
 
@@ -52,6 +52,14 @@ public final class ApiServer {
         Map<String, String> q = query(h.getRequestURI().getRawQuery());
         // p[0] = "", p[1] = "api", p[2] = resource
         String res = p.length > 2 ? p[2] : "";
+        if ("OPTIONS".equals(method)) {
+            h.getResponseHeaders().set("Access-Control-Allow-Origin", "*");
+            h.getResponseHeaders().set("Access-Control-Allow-Methods", "GET, POST, DELETE");
+            h.getResponseHeaders().set("Access-Control-Allow-Headers", "Content-Type, X-Trader-Token");
+            h.sendResponseHeaders(204, -1);
+            h.close();
+            return;
+        }
         try {
             switch (method + " " + res) {
                 case "GET symbols" -> send(h, 200, ex.ledger().query("SELECT * FROM v_market_summary ORDER BY symbol"));
@@ -82,11 +90,16 @@ public final class ApiServer {
                 case "POST traders" -> {
                     Map<String, Object> body = body(h);
                     String name = Json.str(body, "name");
-                    boolean created = ex.register(name);
-                    send(h, created ? 201 : 200, Map.of("trader", name, "created", created));
+                    String token = ex.register(name);
+                    if (token == null) send(h, 409, Map.of("error", "that name is taken, pick another"));
+                    else send(h, 201, Map.of("trader", name, "token", token));
                 }
                 case "POST orders" -> {
                     Map<String, Object> b = body(h);
+                    if (!ex.authenticate(Json.str(b, "trader"), token(h))) {
+                        send(h, 401, Map.of("status", "rejected", "stage", "auth", "error", "sign in again: unknown trader or bad token"));
+                        return;
+                    }
                     String type = upper(Json.str(b, "type"), "L");
                     long price = b.get("price") == null ? 0 : Math.round(((Number) b.get("price")).doubleValue() * 100);
                     long qty = b.get("qty") == null ? 0 : ((Number) b.get("qty")).longValue();
@@ -96,11 +109,17 @@ public final class ApiServer {
                 }
                 case "DELETE orders" -> {
                     long id = Long.parseLong(arg(p, 3));
+                    if (!ex.authenticate(q.get("trader"), token(h))) {
+                        send(h, 401, Map.of("ok", false, "error", "sign in again: unknown trader or bad token"));
+                        return;
+                    }
                     Map<String, Object> r = ex.cancel(id, required(q, "trader"));
                     send(h, Boolean.TRUE.equals(r.get("ok")) ? 200 : 409, r);
                 }
                 default -> send(h, 404, Map.of("error", "no route: " + method + " " + h.getRequestURI().getPath()));
             }
+        } catch (Exchange.EngineUnavailable e) {
+            send(h, 503, Map.of("status", "rejected", "stage", "engine", "error", e.getMessage()));
         } catch (IllegalArgumentException | ClassCastException e) {
             send(h, 400, Map.of("error", String.valueOf(e.getMessage())));
         } catch (Exception e) {
@@ -132,6 +151,7 @@ public final class ApiServer {
         h.getResponseHeaders().set("Content-Type", "text/event-stream");
         h.getResponseHeaders().set("Cache-Control", "no-cache");
         h.getResponseHeaders().set("X-Accel-Buffering", "no");
+        h.getResponseHeaders().set("Access-Control-Allow-Origin", "*");
         h.sendResponseHeaders(200, 0);
         BlockingQueue<String> queue = new ArrayBlockingQueue<>(1000);
         Consumer<Map<String, Object>> l = ev -> queue.offer(Json.write(ev)); // drop if a client is slow
@@ -164,6 +184,8 @@ public final class ApiServer {
         byte[] bytes = Files.readAllBytes(f);
         h.getResponseHeaders().set("Content-Type", mime(f.toString()));
         h.getResponseHeaders().set("Cache-Control", "no-cache");
+        h.getResponseHeaders().set("X-Content-Type-Options", "nosniff");
+        h.getResponseHeaders().set("Referrer-Policy", "no-referrer");
         h.sendResponseHeaders(200, bytes.length);
         try (OutputStream os = h.getResponseBody()) { os.write(bytes); }
     }
@@ -183,8 +205,13 @@ public final class ApiServer {
         byte[] bytes = Json.write(body).getBytes(StandardCharsets.UTF_8);
         h.getResponseHeaders().set("Content-Type", "application/json; charset=utf-8");
         h.getResponseHeaders().set("Access-Control-Allow-Origin", "*");
+        h.getResponseHeaders().set("X-Content-Type-Options", "nosniff");
         h.sendResponseHeaders(code, bytes.length);
         try (OutputStream os = h.getResponseBody()) { os.write(bytes); }
+    }
+
+    private static String token(HttpExchange h) {
+        return h.getRequestHeaders().getFirst("X-Trader-Token");
     }
 
     private static Map<String, Object> body(HttpExchange h) throws IOException {

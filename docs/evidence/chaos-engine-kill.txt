@@ -1,0 +1,2 @@
+Live chaos test (local, 2026-12-30): kill -9 the C++ engine while bots trade.
+Result: server logged "engine down, restarting and replaying open orders from SQL", engine.restarts=1, 139 open orders replayed into the fresh engine, /api/book kept answering 200.

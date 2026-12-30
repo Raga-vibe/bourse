@@ -64,6 +64,7 @@ public final class RiskChecker {
 
     /** Fixed 10-second window per trader. */
     boolean rateOk(String trader, long nowMs) {
+        if (windows.size() > 10_000) windows.values().removeIf(x -> nowMs - x[0] >= 10_000);
         long[] w = windows.computeIfAbsent(trader, k -> new long[]{nowMs, 0});
         synchronized (w) {
             if (nowMs - w[0] >= 10_000) { w[0] = nowMs; w[1] = 0; }

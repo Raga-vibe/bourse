@@ -32,8 +32,24 @@ public final class Ledger implements AutoCloseable {
             st.execute("PRAGMA synchronous=NORMAL");
             st.execute("PRAGMA foreign_keys=ON");
         }
-        for (String file : List.of("schema.sql", "views.sql", "seed.sql")) {
+        migrate();
+        for (String file : List.of("schema.sql", "views.sql", "seed.sql", "maintenance.sql")) {
             runScript(Files.readString(sqlDir.resolve(file)));
+        }
+    }
+
+    /** Columns added after the first release; ALTER is a no-op on fresh databases. */
+    private void migrate() throws SQLException {
+        try (Statement st = conn.createStatement()) {
+            boolean hasTraders = false;
+            try (ResultSet rs = st.executeQuery("SELECT 1 FROM sqlite_master WHERE name='traders'")) {
+                hasTraders = rs.next();
+            }
+            if (!hasTraders) return;
+            try (ResultSet rs = st.executeQuery("SELECT 1 FROM pragma_table_info('traders') WHERE name='token_hash'")) {
+                if (rs.next()) return;
+            }
+            st.execute("ALTER TABLE traders ADD COLUMN token_hash TEXT");
         }
     }
 
@@ -145,8 +161,15 @@ public final class Ledger implements AutoCloseable {
         return scalar("SELECT COUNT(*) FROM traders WHERE trader = ?", trader) > 0;
     }
 
-    public boolean registerTrader(String trader, String kind) throws SQLException {
-        return update("INSERT OR IGNORE INTO traders (trader, kind) VALUES (?, ?)", trader, kind) == 1;
+    /** Creates a human trader with a token hash. False when the name is taken. */
+    public boolean registerTrader(String trader, String tokenHash) throws SQLException {
+        return update("INSERT OR IGNORE INTO traders (trader, kind, token_hash) VALUES (?, 'human', ?)",
+                trader, tokenHash) == 1;
+    }
+
+    public String tokenHash(String trader) throws SQLException {
+        List<Map<String, Object>> r = query("SELECT token_hash FROM traders WHERE trader = ?", trader);
+        return r.isEmpty() ? null : (String) r.get(0).get("token_hash");
     }
 
     public long maxOrderId() throws SQLException {
@@ -210,6 +233,30 @@ public final class Ledger implements AutoCloseable {
     /** Keep the audit log bounded on small hosts. */
     public int pruneEngineLog(long keep) throws SQLException {
         return update("DELETE FROM engine_log WHERE id <= (SELECT MAX(id) FROM engine_log) - ?", keep);
+    }
+
+    /**
+     * Retention for a long-running demo on a small disk. Positions, stats and
+     * candles are aggregates, so dropping old raw rows never changes PnL.
+     */
+    public int pruneHistory(int tradeHours, int orderMinutes) throws SQLException {
+        return tx(() -> {
+            int n = update("DELETE FROM trades WHERE executed_at < strftime('%Y-%m-%dT%H:%M:%fZ','now', ?)",
+                    "-" + tradeHours + " hours");
+            n += update("DELETE FROM orders WHERE status NOT IN ('resting','partial','pending') "
+                    + "AND updated_at < strftime('%Y-%m-%dT%H:%M:%fZ','now', ?) "
+                    + "AND NOT EXISTS (SELECT 1 FROM trades t WHERE t.buy_order = orders.id) "
+                    + "AND NOT EXISTS (SELECT 1 FROM trades t WHERE t.sell_order = orders.id)",
+                    "-" + orderMinutes + " minutes");
+            n += update("DELETE FROM candles_1m WHERE bucket < strftime('%Y-%m-%dT%H:%M:00Z','now','-1 day')");
+            n += update("DELETE FROM risk_rejections WHERE id <= (SELECT MAX(id) FROM risk_rejections) - 5000");
+            return n;
+        });
+    }
+
+    /** Orders that were mid-flight when the engine died. */
+    public int rejectPending(String reason) throws SQLException {
+        return update("UPDATE orders SET status = 'rejected', remaining = 0, reason = ? WHERE status = 'pending'", reason);
     }
 
     @Override

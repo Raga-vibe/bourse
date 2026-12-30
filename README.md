@@ -10,9 +10,9 @@ Not a chart of fake numbers. Every price on the screen came from two orders meet
 
 | Language | Job | Where |
 |---|---|---|
-| C++17 | Limit order book and matching engine, ~3.6M messages/sec in the benchmark | `engine/` |
-| Java 21 | HTTP API, pre-trade risk, engine process owner, live feed (SSE), market-making bots | `server/` |
-| SQL (SQLite) | Ledger, integrity trigger, PnL, candles, VWAP, latency percentiles as views | `sql/` |
+| C++17 | Limit order book and matching engine, 3.2M to 3.7M messages/sec in the benchmark | `engine/` |
+| Java 21 | HTTP API, trader tokens, pre-trade risk, engine owner with crash recovery, live feed (SSE), bots | `server/` |
+| SQL (SQLite) | Ledger, integrity triggers, trigger-maintained positions/stats/candles, PnL and latency views | `sql/` |
 | Python | Load simulator that hammers the API and reports latency | `sim/flood.py` |
 
 No TypeScript, no frameworks. The dashboard is plain HTML, CSS and a single JavaScript file.
@@ -20,7 +20,7 @@ No TypeScript, no frameworks. The dashboard is plain HTML, CSS and a single Java
 ## Verify in 2 minutes
 
 1. Open the live URL. The tickers and order book move on their own: five bots are trading.
-2. Type a trader name and press **Join**. You get 100,000.00 of play money.
+2. Claim a trader name and press **Join**. You get 100,000.00 of play money and a secret token stored in your browser; nobody else can trade or cancel as you.
 3. Click a price in the order book, then **Buy**. The result line shows the order id, fills and the time spent inside the C++ engine (in microseconds).
 4. Break it on purpose: set the price to 999, or the quantity to 20000. The risk desk rejects it before it reaches the engine, and the rejection shows up in the Engine card.
 5. Place a limit sell, then a limit buy at the same price from the same name. Self-trade prevention cancels the buy.
@@ -29,12 +29,13 @@ No TypeScript, no frameworks. The dashboard is plain HTML, CSS and a single Java
 
 ```
 browser ──HTTP──▶ Java ApiServer
+                    │  token check (SHA-256, constant time), then
                     │  RiskChecker: listed symbol, price band, size, notional,
                     │  open-order cap, 20 orders / 10 s per human. Fails closed.
                     ▼
                   Exchange (one lock: ledger always matches the book)
                     │  INSERT order (pending)
-                    │  "N 41 OFFA B L 2510 60 qeeb" ──pipe──▶ C++ bourse-engine
+                    │  "N 41 ZEPH B L 2510 60 qeeb" ──pipe──▶ C++ bourse-engine
                     │  ◀── {"t":"trade",...} {"t":"ack",...} {"t":"done","ns":5100}
                     │  one SQL transaction: trades, ack, raw engine log
                     ▼
@@ -51,6 +52,8 @@ browser ──HTTP──▶ Java ApiServer
 
 ### Java server (`server/`)
 - `EngineProcess` owns the engine as a child process and serialises commands.
+- **Engine crash recovery:** if the engine dies mid-flight, the in-flight order is refused (HTTP 503, never guessed), the engine is restarted and every open order is replayed from SQL. Proven by `testEngineCrashIsRecovered` and a live `kill -9` (`docs/evidence/chaos-engine-kill.txt`).
+- **Trader tokens:** joining returns a random 192-bit token; only its SHA-256 is stored. Placing or cancelling requires it (`X-Trader-Token`). Bot accounts have no token, so they cannot be driven over HTTP.
 - `RiskChecker` runs before the engine. A rejected order never reaches the book and is written to `risk_rejections`.
 - `Ledger` writes facts; analytics are read from SQL views.
 - **Crash recovery:** on boot, every order still open in SQL is replayed into a fresh engine in arrival order. If one cannot be restored, it is cancelled in SQL rather than guessed.
@@ -58,9 +61,11 @@ browser ──HTTP──▶ Java ApiServer
 - Built with `javac` and `jar` only. One dependency: `sqlite-jdbc`.
 
 ### SQL (`sql/`)
-- `schema.sql`: tables with CHECK constraints (including `buyer <> seller`), partial index on open orders, and a trigger that fills resting orders and **aborts any trade that would overfill an order**.
-- `views.sql`: `v_positions`, `v_leaderboard` (mark-to-market PnL with `RANK()`), `v_candles_1m` (OHLCV + VWAP with `FIRST_VALUE`/`LAST_VALUE` windows), `v_market_summary`, `v_engine_latency` (p50/p99 over the last 5,000 commands), `v_risk_summary`.
-- `seed.sql`: four fictional listings (OFFA, MINNA, LAGOS, ILRN) and the bots.
+- `schema.sql`: tables with CHECK constraints (including `buyer <> seller`), partial index on open orders, a trigger that fills resting orders and **aborts any trade that would overfill an order**, and a second trigger that keeps `positions`, `market_stats` and `candles_1m` current with UPSERTs on every trade.
+- `views.sql`: `v_positions`, `v_leaderboard` (mark-to-market PnL with `RANK()`), `v_candles_1m` (OHLCV + VWAP), `v_market_summary`, `v_engine_latency` (p50/p99 over the last 5,000 commands with `ROW_NUMBER()`), `v_risk_summary`.
+- `maintenance.sql`: rebuilds aggregates for databases created before they existed.
+- `seed.sql`: four made-up listings (ZEPH Zephyr Robotics, KOI Koi Biotech, NOVA Nova Fusion Energy, QBIT Qubit Labs) and the bots.
+- Retention: raw trades older than 6 hours and dead orders older than 30 minutes are pruned. PnL is unaffected because it reads the aggregates (tested).
 
 ### Python (`sim/flood.py`)
 Standard library only. Registers N traders, fires concurrent orders (5% deliberately outside the price band), and prints throughput, HTTP p50/p99 and engine p50.
@@ -72,11 +77,14 @@ All in `docs/evidence/`.
 | Check | Result |
 |---|---|
 | C++ unit tests (built with ASan + UBSan) | 48 checks, 0 failures |
-| C++ benchmark, 2,000,000 mixed messages | 3.66M msgs/sec, 273 ns per message, 1,001,276 trades |
-| Java integration tests against the real engine + SQLite | 10 tests, 51 checks, 0 failures |
-| Python flood, 8 traders x 150 orders, local | 1,200 orders, 448 trades, 560 risk rejections (512 rate limit, 48 price band), HTTP p50 4.27 ms, p99 19.36 ms, engine p50 5.1 µs |
+| C++ benchmark, 2,000,000 mixed messages | 3.2M to 3.7M msgs/sec across runs (about 270 to 310 ns per message), 1,001,276 trades |
+| Java integration tests against the real engine + SQLite | 13 tests, 72 checks, 0 failures |
+| SQL reads at 200,000 trades | leaderboard 1,119 ms to 0.11 ms, market summary 319 ms to 0.02 ms, candles 530 ms to 0.08 ms (`sql-perf.md`) |
+| Python flood, 8 traders x 150 orders, local | 1,200 orders, 462 trades, 560 risk rejections (rate limit and price band), HTTP p50 3.54 ms, p99 24.83 ms, engine p50 6.0 µs |
+| Chaos: `kill -9` the engine while bots trade | restarted, 139 open orders replayed from SQL, API kept answering |
+| Visual QA (headless Chromium, 1440 px and 390 px) | no horizontal overflow, no console errors besides the intended 422 risk rejection (`screenshot-*.png`) |
 
-The Java tests cover: the happy path landing in SQL, risk rejections never reaching the engine, self-trade prevention, cancel ownership, double cancel, FOK leaving the book untouched, crash recovery with order ids continuing, malformed JSON, unknown routes and path traversal.
+The Java tests cover: the happy path landing in SQL, risk rejections never reaching the engine, self-trade prevention, cancel ownership, double cancel, FOK leaving the book untouched, restart recovery with order ids continuing, engine crash recovery, token hashing and impersonation, trigger aggregates matching a full recompute, pruning leaving PnL unchanged, malformed JSON, unknown routes and path traversal.
 
 ## Live vs simulated
 
@@ -88,7 +96,7 @@ The Java tests cover: the happy path landing in SQL, risk rejections never reach
 | Crash recovery from SQL | Live (proven in tests; the free host's disk resets on redeploy, so the live demo starts fresh then) |
 | Other traders | Simulated: five bots |
 | Money | Play money, fictional companies |
-| Accounts | A name, no password. Anyone can type any name. |
+| Accounts | A claimed name plus a browser-held token. No password recovery: clear your browser and you pick a new name. |
 
 ## Quick start
 
@@ -125,14 +133,14 @@ Or with Docker: `docker build -t bourse . && docker run -p 8080:8080 bourse`.
 | GET | `/api/orders?trader=` / `/api/positions?trader=` | your orders and positions |
 | GET | `/api/stats` / `/api/risk` | engine stats, latency, risk desk |
 | GET | `/api/stream` | Server-Sent Events |
-| POST | `/api/traders` `{"name"}` | join |
-| POST | `/api/orders` `{"trader","symbol","side","type","price","qty"}` | place (422 on risk rejection) |
-| DELETE | `/api/orders/{id}?trader=` | cancel |
+| POST | `/api/traders` `{"name"}` | claim a name, returns a token once (409 if taken) |
+| POST | `/api/orders` `{"trader","symbol","side","type","price","qty"}` + `X-Trader-Token` | place (401 bad token, 422 risk rejection, 503 engine restarting) |
+| DELETE | `/api/orders/{id}?trader=` + `X-Trader-Token` | cancel |
 
 ## Limitations
 
 - One engine process and one SQLite file: this is a single-node exchange, built to be read and understood, not to run a real market.
-- No authentication. A trader name is a label.
+- Tokens live in the browser's localStorage; there is no account recovery.
 - Market buys are sized for notional at the last price; they can fill higher.
 - The free host sleeps when idle and resets its disk on redeploy.
 

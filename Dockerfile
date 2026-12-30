@@ -25,6 +25,7 @@ ENV PORT=8080 \
     BOURSE_SQL=/app/sql \
     BOURSE_WEB=/app/web \
     BOURSE_ENGINE=/app/bin/bourse-engine
-RUN mkdir -p /app/data
+RUN useradd --system --uid 10001 --home /app bourse && mkdir -p /app/data && chown -R bourse /app/data
+USER bourse
 EXPOSE 8080
 CMD ["java", "-XX:MaxRAMPercentage=70", "-jar", "/app/bourse.jar"]

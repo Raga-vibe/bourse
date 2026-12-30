@@ -1,2 +1,2 @@
 engine tests: 48 checks, 0 failures
-{"messages":2000000,"trades":1001276,"seconds":0.547,"msgs_per_sec":3658227,"ns_per_msg":273.4,"resting":172391}
+{"messages":2000000,"trades":1001276,"seconds":0.621,"msgs_per_sec":3222220,"ns_per_msg":310.3,"resting":172391}

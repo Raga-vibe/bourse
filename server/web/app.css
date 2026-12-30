@@ -21,6 +21,21 @@ body {
     var(--bg);
   min-height: 100vh;
 }
+body::before {
+  content: ""; position: fixed; inset: 0; pointer-events: none; z-index: -1;
+  background-image: linear-gradient(rgba(255,255,255,.025) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.025) 1px, transparent 1px);
+  background-size: 32px 32px;
+  mask-image: radial-gradient(ellipse at 50% 0%, #000 30%, transparent 75%);
+  -webkit-mask-image: radial-gradient(ellipse at 50% 0%, #000 30%, transparent 75%);
+}
+.grad { background: linear-gradient(90deg, #f5b942, #ffd98a 45%, #6aa8ff); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.banner { margin: 0 22px 10px; padding: 10px 14px; border-radius: 10px; border: 1px solid rgba(245,185,66,.4); background: rgba(245,185,66,.08); color: var(--accent); font-size: 13px; }
+.skeleton { min-height: 74px; background: linear-gradient(90deg, var(--panel) 0%, var(--panel2) 50%, var(--panel) 100%); background-size: 200% 100%; animation: sk 1.2s infinite linear; cursor: default; }
+@keyframes sk { to { background-position: -200% 0; } }
+.link { background: none; border: 0; padding: 0; color: var(--accent2); font-size: 12px; text-decoration: underline; }
+.lvl { cursor: pointer; }
+.lvl:focus-visible, button:focus-visible, .tick:focus-visible { outline: 2px solid var(--accent2); outline-offset: 2px; }
+.join .result { margin: 6px 0 0; min-height: 0; }
 code { font-family: var(--mono); font-size: 12px; color: var(--accent); }
 .muted { color: var(--muted); }
 h1, h2, h3 { margin: 0; font-weight: 650; letter-spacing: -.01em; }
@@ -65,7 +80,7 @@ h3 { font-size: 13px; margin: 14px 0 8px; color: var(--muted); text-transform: u
 #chart { width: 100%; display: block; }
 .chart-foot { display: flex; justify-content: space-between; font-size: 12px; margin-top: 6px; gap: 8px; flex-wrap: wrap; }
 
-.book-cols, .lvl { display: grid; grid-template-columns: 1fr 1fr 52px; font-family: var(--mono); font-size: 12.5px; }
+.book-cols, .lvl { display: grid; grid-template-columns: 1fr 1fr 64px; font-family: var(--mono); font-size: 12.5px; }
 .book-cols { font-family: var(--sans); font-size: 11px; text-transform: uppercase; letter-spacing: .06em; padding: 0 6px 6px; }
 .book-cols span:not(:first-child), .lvl span:not(:first-child) { text-align: right; }
 .lvl { position: relative; padding: 3px 6px; border-radius: 4px; }
@@ -105,17 +120,18 @@ button { font: inherit; cursor: pointer; border-radius: 9px; border: 1px solid v
 .mine table, .board { width: 100%; border-collapse: collapse; font-family: var(--mono); font-size: 12.5px; }
 .mine th, .board th { text-align: left; color: var(--muted); font: 11px var(--sans); text-transform: uppercase; letter-spacing: .06em; padding: 4px; }
 .mine td, .board td { padding: 4px; border-top: 1px solid rgba(35,43,61,.6); white-space: nowrap; }
+.mine td, .mine th { padding: 4px 3px; font-size: 12px; }
 .board td:nth-child(3), .board td:nth-child(4), .board th:nth-child(3), .board th:nth-child(4) { text-align: right; }
 .board tr.me td { color: var(--accent); }
 .tag { font: 10.5px var(--sans); padding: 1px 6px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
 .st-filled { color: var(--buy); } .st-resting, .st-partial { color: var(--accent2); } .st-cancelled, .st-rejected { color: var(--muted); }
-.x { padding: 2px 8px; font-size: 11px; }
+.x { padding: 1px 7px; font-size: 12px; line-height: 1.4; color: var(--sell); border-color: rgba(255,92,108,.35); background: transparent; }
 .empty { margin: 4px 0; }
 
 .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .stat { background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; }
 .stat b { display: block; font-family: var(--mono); font-size: 17px; font-weight: 600; }
-.stat span { font-size: 11px; color: var(--muted); }
+.stat > span { font-size: 11px; color: var(--muted); }
 .risk { font-size: 12.5px; }
 .risk .r { display: flex; justify-content: space-between; gap: 8px; padding: 3px 0; border-bottom: 1px solid rgba(35,43,61,.5); }
 .risk .r code { color: var(--sell); }

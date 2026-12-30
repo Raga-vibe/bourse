@@ -42,6 +42,7 @@ public final class Main {
         upkeep.scheduleAtFixedRate(() -> {
             try {
                 ledger.pruneEngineLog(20_000);
+                ledger.pruneHistory(6, 30);
             } catch (Exception e) {
                 System.err.println("[upkeep] " + e);
             }

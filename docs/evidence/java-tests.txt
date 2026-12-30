@@ -7,5 +7,8 @@
   ok   testSelfTradeAndCancelOwnership
   ok   testFillOrKillLeavesBookUntouched
   ok   testRecoveryReplaysOpenOrders
+  ok   testTokensAreHashedAndChecked
+  ok   testEngineCrashIsRecovered
+  ok   testAggregatesMatchRawTrades
   ok   testHttpApi
-java tests: 10 passed, 0 failed, 51 checks
+java tests: 13 passed, 0 failed, 72 checks

@@ -24,10 +24,12 @@ def parse(raw):
         return {"error": raw[:200].decode(errors="replace")}
 
 
-def call(url, method="GET", body=None):
+def call(url, method="GET", body=None, token=None):
     data = json.dumps(body).encode() if body is not None else None
-    req = urllib.request.Request(url, data=data, method=method,
-                                 headers={"Content-Type": "application/json"})
+    headers = {"Content-Type": "application/json"}
+    if token:
+        headers["X-Trader-Token"] = token
+    req = urllib.request.Request(url, data=data, method=method, headers=headers)
     opener = DIRECT if "://localhost" in url or "://127.0.0.1" in url else urllib.request.build_opener()
     try:
         with opener.open(req, timeout=15) as r:
@@ -37,7 +39,8 @@ def call(url, method="GET", body=None):
 
 
 def trader(base, name, n, symbols, out, lock):
-    call(f"{base}/api/traders", "POST", {"name": name})
+    _, joined = call(f"{base}/api/traders", "POST", {"name": name})
+    token = (joined or {}).get("token")
     rng = random.Random(name)
     stats = {"sent": 0, "trades": 0, "risk": 0, "latency": []}
     for _ in range(n):
@@ -50,7 +53,7 @@ def trader(base, name, n, symbols, out, lock):
             "price": round(ref * (1.6 if rng.random() < 0.05 else rng.uniform(0.99, 1.01)), 2),
         }
         t0 = time.perf_counter()
-        status, res = call(f"{base}/api/orders", "POST", order)
+        status, res = call(f"{base}/api/orders", "POST", order, token)
         stats["latency"].append((time.perf_counter() - t0) * 1000)
         stats["sent"] += 1
         if status == 422:

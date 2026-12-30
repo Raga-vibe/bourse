@@ -50,7 +50,10 @@ public final class BotFleet implements AutoCloseable {
     }
 
     /** One step of the simulated market. Package-visible for tests. */
+    private long ticks = 0;
+
     void tick() throws Exception {
+        if (++ticks % 40 == 0) sweepStaleQuotes();
         for (Ledger.Symbol s : ex.symbols().values()) {
             double ref = s.refPrice();
             double f = fair.get(s.symbol());
@@ -62,8 +65,24 @@ public final class BotFleet implements AutoCloseable {
 
             if (rng.nextDouble() < 0.6) requote("mm_alpha", s, f, 2 + rng.nextInt(3));
             if (rng.nextDouble() < 0.5) requote("mm_beta", s, f, 3 + rng.nextInt(4));
-            if (rng.nextDouble() < 0.25) noise(rng.nextBoolean() ? "noise_kemi" : "noise_tobi", s);
+            if (rng.nextDouble() < 0.25) noise(rng.nextBoolean() ? "noise_one" : "noise_two", s);
             if (rng.nextDouble() < 0.15) momentum(s);
+        }
+    }
+
+    /**
+     * Quotes can be orphaned (a cancel lost to an engine restart, say). Every few
+     * seconds the market makers ask SQL for their quotes older than a minute and pull them.
+     */
+    private void sweepStaleQuotes() throws Exception {
+        for (String mm : new String[]{"mm_alpha", "mm_beta"}) {
+            for (Map<String, Object> r : ex.ledger().query("SELECT id FROM orders WHERE trader = ? "
+                    + "AND status IN ('resting','partial') "
+                    + "AND created_at < strftime('%Y-%m-%dT%H:%M:%fZ','now','-60 seconds')", mm)) {
+                long id = ((Number) r.get("id")).longValue();
+                ex.cancel(id, mm);
+                quotes.values().forEach(q -> q.remove(id));
+            }
         }
     }
 
@@ -101,7 +120,7 @@ public final class BotFleet implements AutoCloseable {
         long first = hist.peekFirst(), last = hist.peekLast();
         if (first == last) return;
         String side = last > first ? "B" : "S";
-        record(s, ex.place("momo_ade", s.symbol(), side, "M", 0, 20, true));
+        record(s, ex.place("momentum", s.symbol(), side, "M", 0, 20, true));
     }
 
     @SuppressWarnings("unchecked")

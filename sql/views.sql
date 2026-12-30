@@ -1,33 +1,25 @@
 -- Analytics live in SQL, not Java. Prices are integer ticks (1 tick = 0.01).
+-- The heavy lifting happens once per trade in trg_trade_aggregates (schema.sql);
+-- these views shape those aggregates for reading.
 
--- Net position and cash flow per trader per symbol.
 DROP VIEW IF EXISTS v_positions;
 CREATE VIEW v_positions AS
-WITH legs AS (
-    SELECT buyer  AS trader, symbol,  qty AS shares, -price * qty AS cash FROM trades
-    UNION ALL
-    SELECT seller AS trader, symbol, -qty AS shares,  price * qty AS cash FROM trades
-)
-SELECT trader, symbol, SUM(shares) AS shares, SUM(cash) AS cash_flow, COUNT(*) AS fills
-  FROM legs
- GROUP BY trader, symbol;
+SELECT trader, symbol, shares, cash_flow, fills FROM positions;
 
 -- Last traded price per symbol, falling back to the reference price.
 DROP VIEW IF EXISTS v_last_price;
 CREATE VIEW v_last_price AS
-SELECT s.symbol,
-       COALESCE((SELECT t.price FROM trades t WHERE t.symbol = s.symbol
-                  ORDER BY t.id DESC LIMIT 1), s.ref_price) AS price
-  FROM symbols s;
+SELECT s.symbol, COALESCE(m.last, s.ref_price) AS price
+  FROM symbols s LEFT JOIN market_stats m USING (symbol);
 
--- Mark-to-market leaderboard: cash + shares valued at last price.
+-- Mark-to-market leaderboard: cash flow plus shares valued at the last price.
 DROP VIEW IF EXISTS v_leaderboard;
 CREATE VIEW v_leaderboard AS
 WITH marked AS (
     SELECT p.trader, SUM(p.cash_flow + p.shares * lp.price) AS pnl,
            SUM(ABS(p.shares) * lp.price) AS gross_exposure,
            SUM(p.fills) AS fills
-      FROM v_positions p JOIN v_last_price lp USING (symbol)
+      FROM positions p JOIN v_last_price lp USING (symbol)
      GROUP BY p.trader
 )
 SELECT t.trader, t.kind,
@@ -38,43 +30,25 @@ SELECT t.trader, t.kind,
        RANK() OVER (ORDER BY COALESCE(m.pnl, 0) DESC) AS rank
   FROM traders t LEFT JOIN marked m USING (trader);
 
--- One-minute OHLCV candles with VWAP, built with window functions.
+-- One-minute OHLCV candles with VWAP.
 DROP VIEW IF EXISTS v_candles_1m;
 CREATE VIEW v_candles_1m AS
-WITH bucketed AS (
-    SELECT symbol, price, qty, id,
-           strftime('%Y-%m-%dT%H:%M:00Z', executed_at) AS bucket
-      FROM trades
-),
-ranked AS (
-    SELECT *,
-           FIRST_VALUE(price) OVER w AS open,
-           LAST_VALUE(price)  OVER w AS close
-      FROM bucketed
-    WINDOW w AS (PARTITION BY symbol, bucket ORDER BY id
-                 ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING)
-)
-SELECT symbol, bucket,
-       MIN(open) AS open, MAX(price) AS high, MIN(price) AS low, MIN(close) AS close,
-       SUM(qty) AS volume, COUNT(*) AS trades,
-       CAST(ROUND(1.0 * SUM(price * qty) / SUM(qty)) AS INTEGER) AS vwap
-  FROM ranked
- GROUP BY symbol, bucket;
+SELECT symbol, bucket, open, high, low, close, volume, trades,
+       CAST(ROUND(1.0 * notional / volume) AS INTEGER) AS vwap
+  FROM candles_1m;
 
 -- Per-symbol market summary for the ticker strip.
 DROP VIEW IF EXISTS v_market_summary;
 CREATE VIEW v_market_summary AS
-SELECT s.symbol, s.name, s.ref_price, lp.price AS last,
-       lp.price - s.ref_price AS change,
-       ROUND(100.0 * (lp.price - s.ref_price) / s.ref_price, 2) AS change_pct,
-       COALESCE(SUM(t.qty), 0) AS volume,
-       COUNT(t.id) AS trades,
-       MAX(t.price) AS high, MIN(t.price) AS low,
-       CAST(ROUND(1.0 * SUM(t.price * t.qty) / NULLIF(SUM(t.qty), 0)) AS INTEGER) AS vwap
-  FROM symbols s
-  JOIN v_last_price lp USING (symbol)
-  LEFT JOIN trades t ON t.symbol = s.symbol
- GROUP BY s.symbol;
+SELECT s.symbol, s.name, s.ref_price,
+       COALESCE(m.last, s.ref_price) AS last,
+       COALESCE(m.last, s.ref_price) - s.ref_price AS change,
+       ROUND(100.0 * (COALESCE(m.last, s.ref_price) - s.ref_price) / s.ref_price, 2) AS change_pct,
+       COALESCE(m.volume, 0) AS volume,
+       COALESCE(m.trades, 0) AS trades,
+       m.high, m.low,
+       CAST(ROUND(1.0 * m.notional / NULLIF(m.volume, 0)) AS INTEGER) AS vwap
+  FROM symbols s LEFT JOIN market_stats m USING (symbol);
 
 -- Engine latency percentiles over the most recent 5,000 commands.
 DROP VIEW IF EXISTS v_engine_latency;
